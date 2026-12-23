@@ -17,14 +17,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - name: Build APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+          cache-disabled: true
+      - name: Build APK (clean, no cache)
+        run: gradle clean assembleDebug --no-daemon --no-build-cache --stacktrace
       - name: Stage APK
         run: cp app/build/outputs/apk/debug/app-debug.apk CarHome.apk
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Car Home v1.0.${{ github.run_number }}
+          tag_name: v1.1.${{ github.run_number }}
+          name: Car Home v1.1.${{ github.run_number }}
           files: CarHome.apk
           make_latest: true
