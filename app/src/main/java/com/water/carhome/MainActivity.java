@@ -107,9 +107,11 @@ public class MainActivity extends Activity {
             LocationListener ll = new LocationListener() {
                 public void onLocationChanged(Location loc) {
                     final float sp = loc.hasSpeed() ? loc.getSpeed() : -1f;
+                    final float acc = loc.hasAccuracy() ? loc.getAccuracy() : 999f;
                     final double lat = loc.getLatitude(), lon = loc.getLongitude();
+                    final long tm = loc.getTime();
                     if (wv != null) wv.post(new Runnable() { public void run() {
-                        wv.evaluateJavascript("window.__loc&&window.__loc(" + sp + "," + lat + "," + lon + ")", null);
+                        wv.evaluateJavascript("window.__loc&&window.__loc(" + sp + "," + acc + "," + lat + "," + lon + "," + tm + ")", null);
                     }});
                 }
                 public void onStatusChanged(String pr, int st, Bundle ex) {}

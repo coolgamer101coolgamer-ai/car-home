@@ -48,9 +48,8 @@
   .main{flex:1;display:flex;align-items:center;gap:40px;padding:0 44px;min-height:0;}
   .cluster{flex:1;min-width:0;}
   #time{font-family:var(--disp);font-weight:700;font-size:124px;line-height:.82;letter-spacing:-.015em;display:flex;align-items:baseline;
-    background:linear-gradient(100deg,var(--c1),var(--c2) 45%,#fff 80%);background-size:220% 100%;
-    -webkit-background-clip:text;background-clip:text;color:transparent;animation:sheen 8s ease-in-out infinite;}
-  @keyframes sheen{0%,100%{background-position:0% 50%;}50%{background-position:100% 50%;}}
+    background:linear-gradient(100deg,var(--c1),var(--c2) 55%,#eaf6ff 90%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;}
   #time .ampm{font-size:34px;color:var(--muted);font-weight:500;margin-left:8px;-webkit-text-fill-color:var(--muted);}
   .rule{height:4px;width:130px;margin:22px 0;border-radius:2px;background:linear-gradient(90deg,var(--c1),var(--c2),transparent);}
   #date{font-family:var(--disp);font-size:24px;color:var(--text);font-weight:500;letter-spacing:.16em;opacity:.88;}
@@ -86,7 +85,7 @@
   .ic.real{background:#fff !important;} .ic.real::after{display:none;}
   .app span{font-size:15px;font-weight:500;letter-spacing:.2px;max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 
-  .ov{position:absolute;inset:0;z-index:20;background:rgba(5,6,12,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  .ov{position:absolute;inset:0;z-index:20;background:rgba(5,6,12,.9);
     display:none;align-items:center;justify-content:center;}
   .ov.show{display:flex;}
   .sheet{width:860px;max-width:92%;background:#0c0e17;border:1px solid var(--stroke);border-radius:30px;padding:34px 38px;box-shadow:0 30px 80px rgba(0,0,0,.6);}
@@ -272,14 +271,23 @@
   tick();setInterval(tick,1000);
 
   // ---- GPS trip tracker (speed / distance / top speed, fed by the app) ----
-  var trip={dist:0,top:0,last:null};
+  var trip={dist:0,top:0,last:null,lastT:0,sp:null};
   function hav(a,b,c,d){var R=6371,t=Math.PI/180,x=Math.sin((c-a)*t/2),y=Math.sin((d-b)*t/2);var h=x*x+Math.cos(a*t)*Math.cos(c*t)*y*y;return R*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h));}
-  window.__loc=function(sp,lat,lon){
+  window.__loc=function(sp,acc,lat,lon,t){
     try{
-      if(sp>=0){var kmh=Math.round(sp*3.6);document.getElementById("spd").textContent=kmh;
-        if(kmh>trip.top){trip.top=kmh;document.getElementById("topspd").textContent=kmh;}}
-      if(trip.last){var d=hav(trip.last[0],trip.last[1],lat,lon);if(d<2)trip.dist+=d;}
-      trip.last=[lat,lon];document.getElementById("trip").textContent=trip.dist.toFixed(1);
+      if(acc>30)return;                               // ignore low-accuracy fixes (jittery)
+      var now=t||Date.now(), kmh=null;
+      if(sp>=0){kmh=sp*3.6;}                           // GPS speed if available
+      else if(trip.last&&trip.lastT){var d0=hav(trip.last[0],trip.last[1],lat,lon),dt=(now-trip.lastT)/1000;if(dt>0.2)kmh=(d0/dt)*3600;}
+      if(kmh!=null){
+        trip.sp = trip.sp==null ? kmh : trip.sp*0.6+kmh*0.4;   // smoothing so it's not jumpy
+        var disp=Math.max(0,Math.round(trip.sp));
+        document.getElementById("spd").textContent=disp;
+        if(disp>trip.top){trip.top=disp;document.getElementById("topspd").textContent=disp;}
+      }
+      if(trip.last){var d=hav(trip.last[0],trip.last[1],lat,lon);if(d>0.003&&d<1)trip.dist+=d;} // 3m..1km, skip GPS jitter
+      trip.last=[lat,lon];trip.lastT=now;
+      document.getElementById("trip").textContent=trip.dist.toFixed(1);
     }catch(e){}
   };
   (function(){var el=document.getElementById("triprow"),timer;
