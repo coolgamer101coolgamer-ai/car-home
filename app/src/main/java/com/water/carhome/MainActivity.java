@@ -1,5 +1,6 @@
 package com.water.carhome;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -7,6 +8,9 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Base64;
@@ -45,7 +49,6 @@ public class MainActivity extends Activity {
                 return open(r.getUrl().toString());
             }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
-                // renderer died (weak chip / OOM) -> rebuild so the launcher recovers instead of going blank
                 recreate();
                 return true;
             }
@@ -53,6 +56,7 @@ public class MainActivity extends Activity {
         setContentView(wv);
         immersive();
         wv.loadUrl("file:///android_asset/index.html");
+        ensureLocation();
     }
 
     private void immersive() {
@@ -65,8 +69,43 @@ public class MainActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) immersive(); }
 
     @Override public void onBackPressed() {
-        // close an open overlay if any; never exit the launcher
         if (wv != null) wv.evaluateJavascript("window.__onBack && window.__onBack()", null);
+    }
+
+    // ---- GPS trip tracking ----
+    private void ensureLocation() {
+        try {
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                startLocation();
+            } else {
+                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 7);
+            }
+        } catch (Exception e) {}
+    }
+
+    @Override public void onRequestPermissionsResult(int rc, String[] p, int[] res) {
+        if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startLocation();
+    }
+
+    private void startLocation() {
+        try {
+            LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+            if (lm == null) return;
+            LocationListener ll = new LocationListener() {
+                public void onLocationChanged(Location loc) {
+                    final float sp = loc.hasSpeed() ? loc.getSpeed() : -1f; // m/s
+                    final double lat = loc.getLatitude(), lon = loc.getLongitude();
+                    if (wv != null) wv.post(new Runnable() { public void run() {
+                        wv.evaluateJavascript("window.__loc&&window.__loc(" + sp + "," + lat + "," + lon + ")", null);
+                    }});
+                }
+                public void onStatusChanged(String pr, int st, Bundle ex) {}
+                public void onProviderEnabled(String pr) {}
+                public void onProviderDisabled(String pr) {}
+            };
+            try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, ll); } catch (Exception e) {}
+            try { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000, 0, ll); } catch (Exception e) {}
+        } catch (Exception e) {}
     }
 
     private boolean open(String url) {

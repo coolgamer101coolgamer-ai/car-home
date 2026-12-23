@@ -55,6 +55,10 @@
   .rule{height:4px;width:130px;margin:22px 0;border-radius:2px;background:linear-gradient(90deg,var(--c1),var(--c2),transparent);}
   #date{font-family:var(--disp);font-size:24px;color:var(--text);font-weight:500;letter-spacing:.16em;opacity:.88;}
   #greet{font-size:21px;color:var(--muted);font-weight:500;margin-top:12px;}
+  #triprow{display:flex;gap:30px;margin-top:22px;}
+  .tstat .tnum{font-family:var(--disp);font-size:30px;font-weight:700;color:var(--text);}
+  .tstat .tu{font-size:14px;color:var(--muted);margin-left:4px;font-weight:500;}
+  .tstat .tlabel{font-size:11px;color:var(--muted);letter-spacing:.16em;margin-top:3px;}
 
   .np{flex:0 0 362px;border-radius:28px;padding:26px;text-decoration:none;color:var(--text);position:relative;overflow:hidden;
     transition:transform .12s ease;background:linear-gradient(160deg,rgba(29,185,84,.16),rgba(255,255,255,.04) 48%,rgba(255,255,255,.03));
@@ -123,7 +127,7 @@
       <div class="status">
         <div class="sysL"><span class="dot"></span><span>CAR HOME</span></div>
         <div class="sysR">
-          <button class="pill" id="upd">UPDATE &middot; v1.1</button>
+          <button class="pill" id="upd">UPDATE &middot; v1.2</button>
           <button class="pill ghost" id="gear">&#9881;</button>
         </div>
       </div>
@@ -134,6 +138,11 @@
           <div class="rule"></div>
           <div id="date">&mdash;</div>
           <div id="greet">&mdash;</div>
+          <div id="triprow">
+            <div class="tstat"><div class="tnum"><span id="spd">0</span><span class="tu">km/h</span></div><div class="tlabel">SPEED</div></div>
+            <div class="tstat"><div class="tnum"><span id="trip">0.0</span><span class="tu">km</span></div><div class="tlabel">TRIP</div></div>
+            <div class="tstat"><div class="tnum"><span id="topspd">0</span><span class="tu">km/h</span></div><div class="tlabel">TOP</div></div>
+          </div>
         </div>
         <div class="np" id="spotify">
           <div class="npTop"><div class="spotMark">&#9834;</div><div><b>Spotify</b><small>Tap to play &middot; lyrics ready</small></div></div>
@@ -169,7 +178,7 @@
   </div>
 
 <script>
-  var VER="1.1";
+  var VER="1.2";
   var INAPP=/CarHomeApp/.test(navigator.userAgent);
   var HASNATIVE=!!(window.Native && Native.listApps);
   var RELEASES="https://github.com/coolgamer101coolgamer-ai/car-home/releases/latest";
@@ -261,6 +270,25 @@
     document.getElementById("date").textContent=days[d.getDay()]+"  \u00B7  "+mons[d.getMonth()]+" "+d.getDate();
     document.getElementById("greet").textContent=(h<12?"Good morning":h<18?"Good afternoon":"Good evening")+", Water";}
   tick();setInterval(tick,1000);
+
+  // ---- GPS trip tracker (speed / distance / top speed, fed by the app) ----
+  var trip={dist:0,top:0,last:null};
+  function hav(a,b,c,d){var R=6371,t=Math.PI/180,x=Math.sin((c-a)*t/2),y=Math.sin((d-b)*t/2);var h=x*x+Math.cos(a*t)*Math.cos(c*t)*y*y;return R*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h));}
+  window.__loc=function(sp,lat,lon){
+    try{
+      if(sp>=0){var kmh=Math.round(sp*3.6);document.getElementById("spd").textContent=kmh;
+        if(kmh>trip.top){trip.top=kmh;document.getElementById("topspd").textContent=kmh;}}
+      if(trip.last){var d=hav(trip.last[0],trip.last[1],lat,lon);if(d<2)trip.dist+=d;}
+      trip.last=[lat,lon];document.getElementById("trip").textContent=trip.dist.toFixed(1);
+    }catch(e){}
+  };
+  (function(){var el=document.getElementById("triprow"),timer;
+    function st(){timer=setTimeout(function(){trip.dist=0;trip.top=0;
+      document.getElementById("trip").textContent="0.0";document.getElementById("topspd").textContent="0";toast("Trip reset");},1200);}
+    function cn(){clearTimeout(timer);}
+    ["touchstart","mousedown"].forEach(function(e){el.addEventListener(e,st);});
+    ["touchend","touchcancel","mouseup","mouseleave"].forEach(function(e){el.addEventListener(e,cn);});
+  })();
 
   // ---- scale ----
   var stage=document.getElementById("stage");
