@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.ComponentName;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
@@ -15,10 +16,15 @@ import android.graphics.drawable.Drawable;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.Settings;
 import android.util.Base64;
 import android.view.View;
 import android.view.WindowManager;
@@ -174,6 +180,40 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---- media session helpers (drive the now-playing card) ----
+    private boolean notifAccess() {
+        try {
+            String flat = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+            return flat != null && flat.contains(getPackageName());
+        } catch (Exception e) { return false; }
+    }
+    private MediaController pickController() {
+        try {
+            MediaSessionManager msm = (MediaSessionManager) getSystemService(MEDIA_SESSION_SERVICE);
+            if (msm == null) return null;
+            ComponentName cn = new ComponentName(this, CHNotifListener.class);
+            List<MediaController> list = msm.getActiveSessions(cn);
+            if (list == null || list.isEmpty()) return null;
+            MediaController any = null;
+            for (MediaController c : list) {
+                if (any == null) any = c;
+                PlaybackState ps = c.getPlaybackState();
+                if (ps != null && ps.getState() == PlaybackState.STATE_PLAYING) return c;
+            }
+            return any;
+        } catch (Exception e) { return null; }
+    }
+    private String bmpB64(Bitmap src, int max) {
+        try {
+            int w = src.getWidth(), h = src.getHeight();
+            float sc = Math.min(1f, (float) max / Math.max(w, h));
+            Bitmap b = sc < 1f ? Bitmap.createScaledBitmap(src, Math.round(w * sc), Math.round(h * sc), true) : src;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            b.compress(Bitmap.CompressFormat.PNG, 100, out);
+            return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) { return null; }
+    }
+
     private boolean open(String url) {
         if (url.startsWith("file:")) return false;
         try {
@@ -204,6 +244,49 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void openIntent(String action) {
             try { startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) {}
+        }
+        // ---- now-playing bridge ----
+        @JavascriptInterface public boolean mediaAccess() { return notifAccess(); }
+        @JavascriptInterface public void openMediaAccess() {
+            try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) {}
+        }
+        @JavascriptInterface public String media() {
+            try {
+                if (!notifAccess()) return "";
+                MediaController c = pickController();
+                if (c == null) return "";
+                MediaMetadata m = c.getMetadata();
+                PlaybackState ps = c.getPlaybackState();
+                String title = m != null ? m.getString(MediaMetadata.METADATA_KEY_TITLE) : null;
+                String artist = m != null ? m.getString(MediaMetadata.METADATA_KEY_ARTIST) : null;
+                if (artist == null && m != null) artist = m.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
+                if (title == null && artist == null) return "";
+                JSONObject o = new JSONObject();
+                o.put("t", title != null ? title : "");
+                o.put("a", artist != null ? artist : "");
+                o.put("playing", ps != null && ps.getState() == PlaybackState.STATE_PLAYING);
+                Bitmap art = null;
+                if (m != null) {
+                    art = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                    if (art == null) art = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
+                    if (art == null) art = m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+                }
+                if (art != null) { String b = bmpB64(art, 160); if (b != null) o.put("art", b); }
+                return o.toString();
+            } catch (Exception e) { return ""; }
+        }
+        @JavascriptInterface public void mediaCmd(String cmd) {
+            try {
+                MediaController c = pickController();
+                if (c == null) return;
+                MediaController.TransportControls tc = c.getTransportControls();
+                if ("next".equals(cmd)) tc.skipToNext();
+                else if ("prev".equals(cmd)) tc.skipToPrevious();
+                else {
+                    PlaybackState ps = c.getPlaybackState();
+                    if (ps != null && ps.getState() == PlaybackState.STATE_PLAYING) tc.pause(); else tc.play();
+                }
+            } catch (Exception e) {}
         }
         @JavascriptInterface public String listApps() {
             JSONArray arr = new JSONArray();

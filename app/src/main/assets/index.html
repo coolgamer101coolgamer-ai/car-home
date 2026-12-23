@@ -3,20 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data:; img-src 'self' data:; font-src 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data:; img-src 'self' data: https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org; font-src 'self';">
 <title>Car Home</title>
+<link rel="stylesheet" href="leaflet/leaflet.css">
 <style>
   @font-face{font-family:"Chakra Petch";font-weight:500;font-display:swap;src:url("fonts/cp-500.woff2") format("woff2");}
   @font-face{font-family:"Chakra Petch";font-weight:600;font-display:swap;src:url("fonts/cp-600.woff2") format("woff2");}
   @font-face{font-family:"Chakra Petch";font-weight:700;font-display:swap;src:url("fonts/cp-700.woff2") format("woff2");}
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;}
   :root{
-    --text:#eef1f6; --muted:#828aa2; --stroke:rgba(255,255,255,.08); --panel:rgba(255,255,255,.04);
+    --text:#eef1f6; --muted:#8089a1; --stroke:rgba(255,255,255,.09); --panel:rgba(255,255,255,.045);
     --c1:#49d6ef; --c2:#8a7bff; --spot:#1DB954;
-    --wp:radial-gradient(38% 46% at 24% 36%, rgba(73,214,239,.30), transparent 60%),
-         radial-gradient(42% 50% at 76% 30%, rgba(138,123,255,.26), transparent 62%),
-         radial-gradient(50% 60% at 60% 108%, rgba(29,185,84,.18), transparent 60%),
-         radial-gradient(40% 50% at 8% 90%, rgba(255,122,102,.14), transparent 60%);
+    --wp:radial-gradient(40% 50% at 18% 20%, rgba(73,214,239,.18), transparent 60%),
+         radial-gradient(44% 54% at 86% 90%, rgba(138,123,255,.16), transparent 62%);
     --disp:"Chakra Petch",-apple-system,"Segoe UI",Roboto,system-ui,sans-serif;
   }
   html,body{height:100%;width:100%;background:#000;overflow:hidden;}
@@ -25,68 +24,93 @@
 
   #stage{position:absolute;width:1280px;height:720px;transform-origin:center center;background:#05060c;
     display:flex;flex-direction:column;overflow:hidden;}
-  .aurora{position:absolute;inset:-30%;z-index:0;pointer-events:none;background:var(--wp);
-    animation:drift 26s ease-in-out infinite;}
-  @keyframes drift{0%{transform:translate3d(0,0,0) rotate(0);}50%{transform:translate3d(3%,-2%,0) rotate(8deg);}100%{transform:translate3d(0,0,0) rotate(0);}}
-  .grain{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(4,5,12,.1),rgba(4,5,12,.55));}
-  .horizon{position:absolute;left:0;right:0;bottom:0;height:200px;z-index:1;pointer-events:none;opacity:.5;
-    background:repeating-linear-gradient(90deg,transparent 0 78px,rgba(255,255,255,.06) 78px 79px),linear-gradient(180deg,transparent,rgba(255,255,255,.03));
-    -webkit-mask:linear-gradient(180deg,transparent,#000);mask:linear-gradient(180deg,transparent,#000);}
+  #stage::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:var(--wp);}
   .layer{position:relative;z-index:2;display:flex;flex-direction:column;height:100%;}
 
-  .status{display:flex;align-items:center;justify-content:space-between;padding:22px 40px 0;height:64px;flex:0 0 auto;}
+  .status{display:flex;align-items:center;justify-content:space-between;padding:18px 34px 0;height:60px;flex:0 0 auto;}
   .sysL{display:flex;align-items:center;gap:10px;}
-  .dot{width:9px;height:9px;border-radius:50%;background:var(--c1);box-shadow:0 0 12px var(--c1);animation:pulse 2.4s ease-in-out infinite;}
-  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.4;}}
-  .sysL span{font-size:15px;color:var(--muted);font-weight:500;letter-spacing:.5px;}
-  .sysR{display:flex;align-items:center;gap:12px;}
-  .pill{font-family:var(--disp);font-size:14px;font-weight:600;color:#05060c;background:var(--text);border:none;
-    padding:9px 16px;border-radius:999px;cursor:pointer;letter-spacing:.5px;display:inline-flex;align-items:center;gap:6px;}
-  .pill.ghost{background:transparent;color:var(--muted);border:1px solid var(--stroke);width:40px;height:40px;padding:0;justify-content:center;font-size:19px;}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--c1);box-shadow:0 0 12px var(--c1);}
+  .sysL span{font-size:14px;color:var(--muted);font-weight:600;letter-spacing:1px;}
+  .sysR{display:flex;align-items:center;gap:11px;}
+  .pill{font-family:var(--disp);font-size:13px;font-weight:600;color:#05060c;background:var(--text);border:none;
+    padding:9px 15px;border-radius:999px;cursor:pointer;letter-spacing:.5px;display:inline-flex;align-items:center;gap:6px;}
+  .pill.ghost{background:transparent;color:var(--muted);border:1px solid var(--stroke);width:38px;height:38px;padding:0;justify-content:center;font-size:18px;}
   .pill:active{transform:scale(.94);}
 
-  .main{flex:1;display:flex;align-items:center;gap:40px;padding:0 44px;min-height:0;}
-  .cluster{flex:1;min-width:0;}
-  #time{font-family:var(--disp);font-weight:700;font-size:124px;line-height:.82;letter-spacing:-.015em;display:flex;align-items:baseline;
-    background:linear-gradient(100deg,var(--c1),var(--c2) 55%,#eaf6ff 90%);
+  .main{flex:1;display:flex;gap:20px;padding:14px 28px 0;min-height:0;}
+
+  /* ---- map ---- */
+  .mapwrap{flex:1;position:relative;border-radius:24px;overflow:hidden;border:1px solid var(--stroke);
+    background:#0a0d16;box-shadow:0 18px 44px rgba(0,0,0,.45);min-width:0;}
+  #map{position:absolute;inset:0;background:#0a0d16;}
+  .leaflet-container{background:#0a0d16;font-family:var(--disp);}
+  .leaflet-control-attribution{background:rgba(5,6,12,.5)!important;color:#5a6378!important;font-size:9px!important;}
+  .leaflet-control-attribution a{color:#6b7488!important;}
+  .mapstats{position:absolute;left:16px;bottom:16px;z-index:500;display:flex;gap:22px;padding:13px 20px;border-radius:16px;
+    background:rgba(5,7,13,.62);border:1px solid var(--stroke);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
+  .mapstats .s .n{font-family:var(--disp);font-size:25px;font-weight:700;color:var(--text);line-height:1;}
+  .mapstats .s .n small{font-size:12px;color:var(--muted);margin-left:3px;font-weight:500;}
+  .mapstats .s .l{font-size:10px;color:var(--muted);letter-spacing:.14em;margin-top:5px;}
+  .recenter{position:absolute;right:16px;bottom:16px;z-index:500;width:52px;height:52px;border-radius:50%;cursor:pointer;
+    background:rgba(5,7,13,.62);border:1px solid var(--stroke);color:var(--c1);font-size:24px;display:flex;align-items:center;justify-content:center;
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
+  .recenter:active{transform:scale(.92);}
+  .recenter.off{color:var(--muted);}
+  .maptip{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:500;display:none;
+    padding:9px 18px;border-radius:999px;background:rgba(5,7,13,.78);border:1px solid var(--stroke);
+    font-size:13px;color:var(--muted);font-weight:500;white-space:nowrap;}
+  .maptip.show{display:block;}
+
+  /* ---- right rail ---- */
+  .rail{flex:0 0 404px;display:flex;flex-direction:column;gap:20px;min-height:0;}
+  .card{border-radius:24px;border:1px solid var(--stroke);background:var(--panel);box-shadow:0 18px 44px rgba(0,0,0,.4);position:relative;overflow:hidden;}
+  .clockcard{flex:0 0 auto;padding:22px 26px;}
+  #time{font-family:var(--disp);font-weight:700;font-size:72px;line-height:.9;letter-spacing:-.01em;display:flex;align-items:baseline;
+    background:linear-gradient(100deg,var(--c1),var(--c2) 60%,#eaf6ff 92%);
     -webkit-background-clip:text;background-clip:text;color:transparent;}
-  #time .ampm{font-size:34px;color:var(--muted);font-weight:500;margin-left:8px;-webkit-text-fill-color:var(--muted);}
-  .rule{height:4px;width:130px;margin:22px 0;border-radius:2px;background:linear-gradient(90deg,var(--c1),var(--c2),transparent);}
-  #date{font-family:var(--disp);font-size:24px;color:var(--text);font-weight:500;letter-spacing:.16em;opacity:.88;}
-  #greet{font-size:21px;color:var(--muted);font-weight:500;margin-top:12px;}
-  #triprow{display:flex;gap:30px;margin-top:22px;}
-  .tstat .tnum{font-family:var(--disp);font-size:30px;font-weight:700;color:var(--text);}
-  .tstat .tu{font-size:14px;color:var(--muted);margin-left:4px;font-weight:500;}
-  .tstat .tlabel{font-size:11px;color:var(--muted);letter-spacing:.16em;margin-top:3px;}
+  #time .ampm{font-size:24px;color:var(--muted);font-weight:500;margin-left:7px;-webkit-text-fill-color:var(--muted);}
+  #date{font-family:var(--disp);font-size:17px;color:var(--text);font-weight:500;letter-spacing:.12em;opacity:.9;margin-top:10px;}
+  #greet{font-size:15px;color:var(--muted);font-weight:500;margin-top:5px;}
 
-  .np{flex:0 0 362px;border-radius:28px;padding:26px;text-decoration:none;color:var(--text);position:relative;overflow:hidden;
-    transition:transform .12s ease;background:linear-gradient(160deg,rgba(29,185,84,.16),rgba(255,255,255,.04) 48%,rgba(255,255,255,.03));
-    border:1px solid var(--stroke);box-shadow:0 20px 50px rgba(0,0,0,.4);cursor:pointer;}
-  .np:active{transform:scale(.975);}
-  .npTop{display:flex;align-items:center;gap:14px;}
-  .spotMark{width:54px;height:54px;border-radius:16px;background:linear-gradient(145deg,#1ed760,#149b45);display:flex;align-items:center;
-    justify-content:center;font-size:27px;font-weight:800;color:#06130b;box-shadow:0 6px 18px rgba(29,185,84,.4);}
-  .npTop b{font-size:24px;font-weight:700;} .npTop small{display:block;font-size:15px;color:var(--muted);font-weight:500;margin-top:3px;}
-  .eq{display:flex;align-items:flex-end;gap:7px;height:56px;margin-top:26px;}
-  .eq i{flex:1;background:linear-gradient(180deg,#1ed760,#0f8f3f);border-radius:3px;height:30%;transform-origin:bottom;animation:bounce 1.1s ease-in-out infinite;}
-  .eq i:nth-child(2){animation-delay:.15s;}.eq i:nth-child(3){animation-delay:.32s;}.eq i:nth-child(4){animation-delay:.08s;}
-  .eq i:nth-child(5){animation-delay:.24s;}.eq i:nth-child(6){animation-delay:.4s;}.eq i:nth-child(7){animation-delay:.18s;}
-  .eq i:nth-child(8){animation-delay:.3s;}.eq i:nth-child(9){animation-delay:.12s;}
+  .npcard{flex:1;min-height:0;padding:24px 26px;display:flex;flex-direction:column;
+    background:linear-gradient(160deg,rgba(29,185,84,.14),var(--panel) 55%);cursor:pointer;}
+  .npHead{display:flex;align-items:center;gap:16px;}
+  .npart{width:72px;height:72px;border-radius:18px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(145deg,#1ed760,#149b45);font-size:32px;color:#06130b;box-shadow:0 8px 20px rgba(29,185,84,.35);overflow:hidden;}
+  .npart img{width:100%;height:100%;object-fit:cover;}
+  .npMeta{min-width:0;flex:1;}
+  .npMeta b{font-size:21px;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .npMeta small{display:block;font-size:14px;color:var(--muted);font-weight:500;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .eq{display:flex;align-items:flex-end;gap:6px;height:30px;margin-top:20px;flex:0 0 auto;}
+  .eq i{flex:1;background:linear-gradient(180deg,#1ed760,#0f8f3f);border-radius:3px;height:30%;transform-origin:bottom;}
+  .eq.live i{animation:bounce 1.1s ease-in-out infinite;}
+  .eq.live i:nth-child(2){animation-delay:.15s;}.eq.live i:nth-child(3){animation-delay:.32s;}.eq.live i:nth-child(4){animation-delay:.08s;}
+  .eq.live i:nth-child(5){animation-delay:.24s;}.eq.live i:nth-child(6){animation-delay:.4s;}.eq.live i:nth-child(7){animation-delay:.18s;}
+  .eq.live i:nth-child(8){animation-delay:.3s;}.eq.live i:nth-child(9){animation-delay:.12s;}
   @keyframes bounce{0%,100%{transform:scaleY(.22);}50%{transform:scaleY(1);}}
+  .npCtrls{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:auto;padding-top:16px;}
+  .npCtrls button{width:50px;height:50px;border-radius:50%;border:1px solid var(--stroke);background:rgba(255,255,255,.05);
+    color:var(--text);font-size:19px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+  .npCtrls button.main{width:60px;height:60px;background:#fff;color:#06130b;border:none;font-size:23px;}
+  .npCtrls button:active{transform:scale(.9);}
+  .npGrant{margin-top:auto;padding-top:16px;}
+  .npGrant button{width:100%;padding:13px;border-radius:14px;border:1px solid var(--stroke);background:rgba(255,255,255,.06);
+    color:var(--text);font-family:var(--disp);font-size:14px;font-weight:600;cursor:pointer;letter-spacing:.3px;}
+  .npGrant button:active{transform:scale(.98);}
 
-  .dock{flex:0 0 196px;display:flex;align-items:center;justify-content:center;gap:34px;padding:0 44px 28px;}
-  .app{display:flex;flex-direction:column;align-items:center;gap:11px;text-decoration:none;color:var(--muted);cursor:pointer;
+  /* ---- dock ---- */
+  .dock{flex:0 0 136px;display:flex;align-items:center;justify-content:center;gap:26px;padding:0 30px 20px;}
+  .app{display:flex;flex-direction:column;align-items:center;gap:9px;text-decoration:none;color:var(--muted);cursor:pointer;
     transition:transform .12s cubic-bezier(.2,.7,.3,1);background:none;border:none;}
-  .app:active{transform:translateY(5px) scale(.9);}
-  .ic{width:76px;height:76px;border-radius:25px;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;color:#fff;
-    border:1px solid rgba(255,255,255,.1);position:relative;box-shadow:0 10px 26px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.18);overflow:hidden;}
+  .app:active{transform:translateY(4px) scale(.9);}
+  .ic{width:62px;height:62px;border-radius:21px;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;color:#fff;
+    border:1px solid rgba(255,255,255,.1);position:relative;box-shadow:0 8px 20px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.16);overflow:hidden;}
   .ic img{width:100%;height:100%;object-fit:cover;display:block;}
-  .ic::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.22),transparent 45%);}
+  .ic::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.2),transparent 45%);}
   .ic.real{background:#fff !important;} .ic.real::after{display:none;}
-  .app span{font-size:15px;font-weight:500;letter-spacing:.2px;max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .app span{font-size:13px;font-weight:500;letter-spacing:.2px;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 
-  .ov{position:absolute;inset:0;z-index:20;background:rgba(5,6,12,.9);
-    display:none;align-items:center;justify-content:center;}
+  .ov{position:absolute;inset:0;z-index:20;background:rgba(5,6,12,.9);display:none;align-items:center;justify-content:center;}
   .ov.show{display:flex;}
   .sheet{width:860px;max-width:92%;background:#0c0e17;border:1px solid var(--stroke);border-radius:30px;padding:34px 38px;box-shadow:0 30px 80px rgba(0,0,0,.6);}
   .sheet h2{font-family:var(--disp);font-size:26px;font-weight:700;margin-bottom:22px;letter-spacing:.3px;display:flex;justify-content:space-between;align-items:center;}
@@ -98,9 +122,8 @@
   .dots{display:flex;gap:14px;} .cdot{width:36px;height:36px;border-radius:50%;cursor:pointer;border:2px solid transparent;}
   .cdot.on{border-color:#fff;}
   .hint{font-size:13px;color:var(--muted);margin-top:10px;opacity:.7;}
-
   .drawer{width:1040px;max-width:94%;}
-  .agrid{display:grid;grid-template-columns:repeat(6,1fr);gap:26px 20px;max-height:62vh;overflow:auto;}
+  .agrid{display:grid;grid-template-columns:repeat(6,1fr);gap:24px 18px;max-height:62vh;overflow:auto;}
 
   #lock{position:absolute;inset:0;z-index:40;background:#05060c;display:none;flex-direction:column;align-items:center;justify-content:center;gap:24px;}
   #lock.show{display:flex;}
@@ -113,39 +136,57 @@
     font-family:var(--disp);font-size:28px;font-weight:600;cursor:pointer;}
   .key:active{background:rgba(255,255,255,.14);}
 
-  #toast{position:absolute;left:50%;bottom:30px;transform:translateX(-50%) translateY(170%);background:var(--text);color:#05060c;font-weight:700;
-    font-size:17px;padding:12px 26px;border-radius:999px;transition:transform .42s cubic-bezier(.2,.8,.2,1);z-index:60;font-family:var(--disp);}
+  #toast{position:absolute;left:50%;bottom:28px;transform:translateX(-50%) translateY(170%);background:var(--text);color:#05060c;font-weight:700;
+    font-size:16px;padding:12px 26px;border-radius:999px;transition:transform .42s cubic-bezier(.2,.8,.2,1);z-index:60;font-family:var(--disp);}
   #toast.show{transform:translateX(-50%) translateY(0);}
-  @media (prefers-reduced-motion:reduce){.aurora,.eq i,#time,.dot{animation:none;}.eq i{height:60%;}}
+  @media (prefers-reduced-motion:reduce){.eq.live i{animation:none;height:60%;}}
 </style>
 </head>
 <body>
   <div id="stage">
-    <div class="aurora"></div><div class="grain"></div><div class="horizon"></div>
     <div class="layer">
       <div class="status">
         <div class="sysL"><span class="dot"></span><span>CAR HOME</span></div>
         <div class="sysR">
-          <button class="pill" id="upd">UPDATE &middot; v1.3</button>
+          <button class="pill" id="upd">UPDATE &middot; v1.4</button>
           <button class="pill ghost" id="gear">&#9881;</button>
         </div>
       </div>
 
       <div class="main">
-        <div class="cluster">
-          <div id="time"><span class="t">--:--</span><span class="ampm">--</span></div>
-          <div class="rule"></div>
-          <div id="date">&mdash;</div>
-          <div id="greet">&mdash;</div>
-          <div id="triprow">
-            <div class="tstat"><div class="tnum"><span id="spd">0</span><span class="tu">km/h</span></div><div class="tlabel">SPEED</div></div>
-            <div class="tstat"><div class="tnum"><span id="trip">0.0</span><span class="tu">km</span></div><div class="tlabel">TRIP</div></div>
-            <div class="tstat"><div class="tnum"><span id="topspd">0</span><span class="tu">km/h</span></div><div class="tlabel">TOP</div></div>
+        <div class="mapwrap">
+          <div id="map"></div>
+          <div class="maptip" id="maptip">Connect your hotspot for the live map</div>
+          <div class="mapstats">
+            <div class="s"><div class="n"><span id="spd">0</span><small>km/h</small></div><div class="l">SPEED</div></div>
+            <div class="s"><div class="n"><span id="trip">0.0</span><small>km</small></div><div class="l">TRIP</div></div>
+            <div class="s"><div class="n"><span id="topspd">0</span><small>km/h</small></div><div class="l">TOP</div></div>
           </div>
+          <button class="recenter" id="recenter">&#9678;</button>
         </div>
-        <div class="np" id="spotify">
-          <div class="npTop"><div class="spotMark">&#9834;</div><div><b>Spotify</b><small>Tap to play &middot; lyrics ready</small></div></div>
-          <div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+        <div class="rail">
+          <div class="card clockcard">
+            <div id="time"><span class="t">--:--</span><span class="ampm">--</span></div>
+            <div id="date">&mdash;</div>
+            <div id="greet">&mdash;</div>
+          </div>
+
+          <div class="card npcard" id="npcard">
+            <div class="npHead">
+              <div class="npart" id="npart">&#9834;</div>
+              <div class="npMeta"><b id="nptitle">Nothing playing</b><small id="npartist">Tap to open Spotify</small></div>
+            </div>
+            <div class="eq" id="npeq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="npCtrls" id="npctrls" style="display:none;">
+              <button id="mprev">&#9198;</button>
+              <button class="main" id="mplay">&#9199;</button>
+              <button id="mnext">&#9197;</button>
+            </div>
+            <div class="npGrant" id="npgrant" style="display:none;">
+              <button id="mgrant">Enable music access</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -176,15 +217,39 @@
     <div id="toast"></div>
   </div>
 
+<script src="leaflet/leaflet.js"></script>
 <script>
-  var VER="1.3";
+  var VER="1.4";
   var INAPP=/CarHomeApp/.test(navigator.userAgent);
   var HASNATIVE=!!(window.Native && Native.listApps);
   var RELEASES="https://github.com/coolgamer101coolgamer-ai/car-home/releases/latest";
-
   function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 
-  // ---- static fallback catalog (used if the native bridge isn't there) ----
+  // ================= MAP =================
+  var map=null, meMarker=null, follow=true, haveFix=false, DEFME=[45.5017,-73.5673];
+  function setRecenterState(){var b=document.getElementById("recenter");b.classList.toggle("off",!follow);}
+  function initMap(){
+    try{
+      map=L.map('map',{zoomControl:false,attributionControl:true,fadeAnimation:false,
+        zoomAnimation:true,inertia:true,preferCanvas:true}).setView(DEFME,14);
+      var tl=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+        {maxZoom:19,subdomains:'abcd',detectRetina:false,updateWhenZooming:false,
+         attribution:'&copy; OpenStreetMap &copy; CARTO'});
+      var tipShown=false;
+      tl.on('tileerror',function(){if(!tipShown){tipShown=true;document.getElementById("maptip").classList.add("show");}});
+      tl.on('tileload',function(){if(tipShown){tipShown=false;document.getElementById("maptip").classList.remove("show");}});
+      tl.addTo(map);
+      meMarker=L.circleMarker(DEFME,{radius:8,color:'#ffffff',weight:3,fillColor:'#49d6ef',fillOpacity:1}).addTo(map);
+      map.on('dragstart',function(){follow=false;setRecenterState();});
+      setRecenterState();
+    }catch(e){document.getElementById("maptip").textContent="Map unavailable";document.getElementById("maptip").classList.add("show");}
+  }
+  document.getElementById("recenter").onclick=function(){
+    follow=true;setRecenterState();
+    if(map&&meMarker)map.setView(meMarker.getLatLng(),16,{animate:true});
+  };
+
+  // ================= APP LAUNCHER =================
   var APPS=[
     {n:"Maps",pkg:"com.google.android.apps.maps",fb:"https://maps.google.com",g:"\u25C9",c:"#4a90ff,#2d6ef0"},
     {n:"Waze",pkg:"com.waze",fb:"https://waze.com/ul",g:"\u25B2",c:"#39d4f5,#13a7cc",tc:"#06283a"},
@@ -203,10 +268,8 @@
     {n:"Weather",fb:"https://weather.com",g:"\u2600",c:"#ffb13b,#ff7a1a",tc:"#2a1800"},
     {n:"Clock",act:"android.intent.action.SHOW_ALARMS",g:"\u25F7",c:"#39c2dc,#1f9bb8"}
   ];
-  // preferred packages for the dock (first 7 present)
-  var PREF=["com.google.android.apps.maps","com.waze","com.discord","com.whatsapp",
-            "com.spotify.music","com.google.android.apps.youtube.music","com.google.android.youtube"];
-
+  var PREF=["com.google.android.apps.maps","com.waze","com.spotify.music","com.whatsapp",
+            "com.google.android.apps.youtube.music","com.discord","com.google.android.youtube"];
   function link(a){
     if(a.tel)return "tel:"; if(a.sms)return "sms:";
     if(a.act)return "intent:#Intent;action="+a.act+";end";
@@ -221,9 +284,7 @@
     location.href=link(a);
   }
   function mkBtn(html,fn){var b=document.createElement("button");b.className="app";b.innerHTML=html;b.onclick=fn;return b;}
-
   var dock=document.getElementById("dock"), ag=document.getElementById("agrid");
-
   function iconStatic(a){var tc=a.tc?(";color:"+a.tc):"";
     return '<div class="ic" style="background:linear-gradient(145deg,'+a.c+')'+tc+'">'+a.g+'</div><span>'+esc(a.n)+'</span>';}
   function iconReal(a){
@@ -232,34 +293,79 @@
   }
   function appsTile(){return mkBtn('<div class="ic" style="background:linear-gradient(145deg,#2a2d3a,#15171f)">\u22EF</div><span>Apps</span>',
     function(){document.getElementById("drawOv").classList.add("show");});}
-
   function buildStatic(){
-    APPS.slice(0,7).forEach(function(a){dock.appendChild(mkBtn(iconStatic(a),function(){openApp(a);}));});
+    APPS.slice(0,6).forEach(function(a){dock.appendChild(mkBtn(iconStatic(a),function(){openApp(a);}));});
     dock.appendChild(appsTile());
     APPS.forEach(function(a){ag.appendChild(mkBtn(iconStatic(a),function(){openApp(a);}));});
-    document.getElementById("spotify").onclick=function(){openApp({pkg:"com.spotify.music",fb:"https://open.spotify.com"});};
   }
   function buildNative(real){
     var byPkg={}; real.forEach(function(a){byPkg[a.pkg]=a;});
     var dockApps=[], used={};
-    PREF.forEach(function(p){if(byPkg[p]&&dockApps.length<7){dockApps.push(byPkg[p]);used[p]=1;}});
-    real.forEach(function(a){if(dockApps.length<7&&!used[a.pkg]){dockApps.push(a);used[a.pkg]=1;}});
+    PREF.forEach(function(p){if(byPkg[p]&&dockApps.length<6){dockApps.push(byPkg[p]);used[p]=1;}});
+    real.forEach(function(a){if(dockApps.length<6&&!used[a.pkg]){dockApps.push(a);used[a.pkg]=1;}});
     dockApps.forEach(function(a){dock.appendChild(mkBtn(iconReal(a),function(){Native.launch(a.pkg);}));});
     dock.appendChild(appsTile());
     real.forEach(function(a){ag.appendChild(mkBtn(iconReal(a),function(){Native.launch(a.pkg);}));});
-    document.getElementById("spotify").onclick=function(){
-      if(byPkg["com.spotify.music"])Native.launch("com.spotify.music");
-      else openApp({pkg:"com.spotify.music",fb:"https://open.spotify.com"});
-    };
   }
-
   (function initApps(){
     var real=null;
     if(HASNATIVE){ try{var p=JSON.parse(Native.listApps()); if(p&&p.length)real=p;}catch(e){} }
     if(real) buildNative(real); else buildStatic();
   })();
 
-  // ---- clock ----
+  // ================= NOW PLAYING =================
+  var npcard=document.getElementById("npcard"), npart=document.getElementById("npart"),
+      nptitle=document.getElementById("nptitle"), npartist=document.getElementById("npartist"),
+      npeq=document.getElementById("npeq"), npctrls=document.getElementById("npctrls"),
+      npgrant=document.getElementById("npgrant"), mplay=document.getElementById("mplay");
+  var curArt=null;
+  function hasMedia(){return !!(window.Native&&Native.media);}
+  function mediaAccess(){try{return !!(window.Native&&Native.mediaAccess&&Native.mediaAccess());}catch(e){return false;}}
+  function showControls(on){npctrls.style.display=on?"flex":"none";}
+  function showGrant(on){npgrant.style.display=on?"block":"none";}
+  function setArt(b64){
+    if(b64){ if(curArt!==b64){curArt=b64;npart.innerHTML='<img src="data:image/png;base64,'+b64+'" alt="">';} }
+    else if(curArt!==null){curArt=null;npart.innerHTML="\u266A";}
+  }
+  function updateNP(d){
+    if(!hasMedia()){                      // preview / no bridge -> static tappable tile
+      nptitle.textContent="Spotify"; npartist.textContent="Tap to open"; npeq.classList.add("live");
+      showControls(false); showGrant(false); return;
+    }
+    if(!mediaAccess()){                    // bridge present but access not granted
+      nptitle.textContent="Music"; npartist.textContent="Let Car Home read what's playing";
+      setArt(null); npeq.classList.remove("live"); showControls(false); showGrant(true); return;
+    }
+    showGrant(false);
+    if(d&&d.t){
+      nptitle.textContent=d.t; npartist.textContent=d.a||"";
+      setArt(d.art||null);
+      mplay.innerHTML=d.playing?"\u23F8":"\u25B6";          // pause : play glyph
+      npeq.classList.toggle("live",!!d.playing);
+      showControls(true);
+    }else{
+      nptitle.textContent="Nothing playing"; npartist.textContent="Start a song on the car";
+      setArt(null); npeq.classList.remove("live"); showControls(false);
+    }
+  }
+  function pollNP(){
+    if(!hasMedia()){updateNP(null);return;}
+    try{var j=Native.media();updateNP(j?JSON.parse(j):null);}catch(e){updateNP(null);}
+  }
+  function mcmd(c){try{if(window.Native&&Native.mediaCmd){Native.mediaCmd(c);setTimeout(pollNP,250);}}catch(e){}}
+  document.getElementById("mprev").onclick=function(e){e.stopPropagation();mcmd("prev");};
+  document.getElementById("mnext").onclick=function(e){e.stopPropagation();mcmd("next");};
+  mplay.onclick=function(e){e.stopPropagation();mcmd("toggle");};
+  document.getElementById("mgrant").onclick=function(e){e.stopPropagation();
+    if(window.Native&&Native.openMediaAccess){Native.openMediaAccess();}};
+  npcard.onclick=function(){ // tapping the card opens Spotify (unless access not granted -> nudge)
+    if(hasMedia()&&!mediaAccess())return;
+    if(window.Native&&Native.launch){try{Native.launch("com.spotify.music");return;}catch(e){}}
+    openApp({pkg:"com.spotify.music",fb:"https://open.spotify.com"});
+  };
+  pollNP(); setInterval(pollNP,1500);
+
+  // ================= CLOCK =================
   function pad(n){return n<10?"0"+n:n;}
   function tick(){var d=new Date(),h=d.getHours(),ap=h>=12?"PM":"AM",h12=h%12||12;
     document.querySelector("#time .t").textContent=h12+":"+pad(d.getMinutes());
@@ -270,27 +376,33 @@
     document.getElementById("greet").textContent=(h<12?"Good morning":h<18?"Good afternoon":"Good evening")+", Water";}
   tick();setInterval(tick,1000);
 
-  // ---- GPS trip tracker (speed / distance / top speed, fed by the app) ----
+  // ================= GPS: trip stats + map =================
   var trip={dist:0,top:0,last:null,lastT:0,sp:null};
   function hav(a,b,c,d){var R=6371,t=Math.PI/180,x=Math.sin((c-a)*t/2),y=Math.sin((d-b)*t/2);var h=x*x+Math.cos(a*t)*Math.cos(c*t)*y*y;return R*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h));}
   window.__loc=function(sp,acc,lat,lon,t){
     try{
-      if(acc>30)return;                               // ignore low-accuracy fixes (jittery)
+      if(acc>30)return;
       var now=t||Date.now(), kmh=null;
-      if(sp>=0){kmh=sp*3.6;}                           // GPS speed if available
+      if(sp>=0){kmh=sp*3.6;}
       else if(trip.last&&trip.lastT){var d0=hav(trip.last[0],trip.last[1],lat,lon),dt=(now-trip.lastT)/1000;if(dt>0.2)kmh=(d0/dt)*3600;}
       if(kmh!=null){
-        trip.sp = trip.sp==null ? kmh : trip.sp*0.6+kmh*0.4;   // smoothing so it's not jumpy
+        trip.sp = trip.sp==null ? kmh : trip.sp*0.6+kmh*0.4;
         var disp=Math.max(0,Math.round(trip.sp));
         document.getElementById("spd").textContent=disp;
         if(disp>trip.top){trip.top=disp;document.getElementById("topspd").textContent=disp;}
       }
-      if(trip.last){var d=hav(trip.last[0],trip.last[1],lat,lon);if(d>0.003&&d<1)trip.dist+=d;} // 3m..1km, skip GPS jitter
+      if(trip.last){var d=hav(trip.last[0],trip.last[1],lat,lon);if(d>0.003&&d<1)trip.dist+=d;}
       trip.last=[lat,lon];trip.lastT=now;
       document.getElementById("trip").textContent=trip.dist.toFixed(1);
+      // feed the map
+      if(map&&meMarker){
+        meMarker.setLatLng([lat,lon]);
+        if(!haveFix){haveFix=true;map.setView([lat,lon],16,{animate:false});}
+        else if(follow){map.panTo([lat,lon],{animate:true,duration:.6,easeLinearity:.5});}
+      }
     }catch(e){}
   };
-  (function(){var el=document.getElementById("triprow"),timer;
+  (function(){var el=document.querySelector(".mapstats"),timer;
     function st(){timer=setTimeout(function(){trip.dist=0;trip.top=0;
       document.getElementById("trip").textContent="0.0";document.getElementById("topspd").textContent="0";toast("Trip reset");},1200);}
     function cn(){clearTimeout(timer);}
@@ -298,28 +410,30 @@
     ["touchend","touchcancel","mouseup","mouseleave"].forEach(function(e){el.addEventListener(e,cn);});
   })();
 
-  // ---- scale ----
+  // ================= SCALE =================
   var stage=document.getElementById("stage");
-  function fit(){stage.style.transform="scale("+Math.min(innerWidth/1280,innerHeight/720)+")";}
+  function fit(){var s=Math.min(innerWidth/1280,innerHeight/720);stage.style.transform="scale("+s+")";
+    if(map)setTimeout(function(){map.invalidateSize(false);},60);}
   fit();addEventListener("resize",fit);
 
   function toast(m){var t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(function(){t.classList.remove("show");},2400);}
   window.__toast=toast;
 
-  // ---- settings: wallpaper + accent ----
+  // ================= SETTINGS: wallpaper + accent =================
   var WP=[
-    {n:"Aurora",v:"radial-gradient(38% 46% at 24% 36%,rgba(73,214,239,.30),transparent 60%),radial-gradient(42% 50% at 76% 30%,rgba(138,123,255,.26),transparent 62%),radial-gradient(50% 60% at 60% 108%,rgba(29,185,84,.18),transparent 60%),radial-gradient(40% 50% at 8% 90%,rgba(255,122,102,.14),transparent 60%)",sw:"linear-gradient(135deg,#49d6ef,#8a7bff)"},
-    {n:"Midnight",v:"radial-gradient(50% 60% at 30% 20%,rgba(60,90,200,.30),transparent 60%),radial-gradient(45% 55% at 85% 90%,rgba(30,40,90,.5),transparent 60%)",sw:"linear-gradient(135deg,#1b2a6b,#0a1230)"},
-    {n:"Sunset",v:"radial-gradient(45% 55% at 25% 30%,rgba(255,120,80,.28),transparent 60%),radial-gradient(50% 60% at 80% 95%,rgba(255,60,120,.22),transparent 60%)",sw:"linear-gradient(135deg,#ff7a50,#ff3c78)"},
-    {n:"Forest",v:"radial-gradient(45% 55% at 25% 30%,rgba(29,185,84,.28),transparent 60%),radial-gradient(50% 60% at 80% 95%,rgba(20,120,70,.3),transparent 60%)",sw:"linear-gradient(135deg,#1ed760,#0b6b3a)"},
-    {n:"Mono",v:"radial-gradient(60% 70% at 50% 15%,rgba(255,255,255,.07),transparent 60%)",sw:"linear-gradient(135deg,#3a3f4a,#15171f)"}
+    {n:"Aurora",v:"radial-gradient(40% 50% at 18% 20%,rgba(73,214,239,.18),transparent 60%),radial-gradient(44% 54% at 86% 90%,rgba(138,123,255,.16),transparent 62%)",sw:"linear-gradient(135deg,#49d6ef,#8a7bff)"},
+    {n:"Midnight",v:"radial-gradient(50% 60% at 30% 20%,rgba(60,90,200,.22),transparent 60%),radial-gradient(45% 55% at 85% 90%,rgba(30,40,90,.4),transparent 60%)",sw:"linear-gradient(135deg,#1b2a6b,#0a1230)"},
+    {n:"Sunset",v:"radial-gradient(45% 55% at 25% 30%,rgba(255,120,80,.2),transparent 60%),radial-gradient(50% 60% at 80% 95%,rgba(255,60,120,.16),transparent 60%)",sw:"linear-gradient(135deg,#ff7a50,#ff3c78)"},
+    {n:"Forest",v:"radial-gradient(45% 55% at 25% 30%,rgba(29,185,84,.2),transparent 60%),radial-gradient(50% 60% at 80% 95%,rgba(20,120,70,.22),transparent 60%)",sw:"linear-gradient(135deg,#1ed760,#0b6b3a)"},
+    {n:"Mono",v:"radial-gradient(60% 70% at 50% 15%,rgba(255,255,255,.05),transparent 60%)",sw:"linear-gradient(135deg,#3a3f4a,#15171f)"}
   ];
   var ACC=[["#49d6ef","#8a7bff"],["#1ed760","#15a34a"],["#ff7a50","#ff3c78"],["#ffb13b","#ff7a1a"],["#8a7bff","#c77bff"]];
   var wps=document.getElementById("wps"), accs=document.getElementById("accs");
   function setWP(i){document.documentElement.style.setProperty("--wp",WP[i].v);localStorage.setItem("ch_wp",i);
     [].forEach.call(wps.children,function(e,k){e.classList.toggle("on",k==i);});}
   function setAcc(i){document.documentElement.style.setProperty("--c1",ACC[i][0]);document.documentElement.style.setProperty("--c2",ACC[i][1]);
-    localStorage.setItem("ch_acc",i);[].forEach.call(accs.children,function(e,k){e.classList.toggle("on",k==i);});}
+    localStorage.setItem("ch_acc",i);[].forEach.call(accs.children,function(e,k){e.classList.toggle("on",k==i);});
+    if(meMarker){try{meMarker.setStyle({fillColor:ACC[i][0]});}catch(e){}}}
   WP.forEach(function(w,i){var d=document.createElement("div");d.className="sw";d.style.background=w.sw;d.title=w.n;d.onclick=function(){setWP(i);};wps.appendChild(d);});
   ACC.forEach(function(c,i){var d=document.createElement("div");d.className="cdot";d.style.background="linear-gradient(135deg,"+c[0]+","+c[1]+")";d.onclick=function(){setAcc(i);};accs.appendChild(d);});
   setWP(+(localStorage.getItem("ch_wp")||0)); setAcc(+(localStorage.getItem("ch_acc")||0));
@@ -328,8 +442,8 @@
   [].forEach.call(document.querySelectorAll("[data-close]"),function(x){x.onclick=function(){x.closest(".ov").classList.remove("show");};});
   [].forEach.call(document.querySelectorAll(".ov"),function(o){o.onclick=function(e){if(e.target===o)o.classList.remove("show");};});
 
-  // ---- PIN lock (local convenience lock) ----
-  function hash(s){var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return ""+h;}
+  // ================= PIN lock =================
+  function hashp(s){var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return ""+h;}
   var buf="", mode="";
   function renderPins(){var p=document.getElementById("pins");p.innerHTML="";for(var i=0;i<4;i++){var d=document.createElement("div");d.className="pin"+(i<buf.length?" f":"");p.appendChild(d);}}
   function openLock(m){mode=m;buf="";document.getElementById("lockTitle").textContent=m==="set"?"Set a 4-digit PIN":"Enter PIN";renderPins();document.getElementById("lock").classList.add("show");}
@@ -338,15 +452,13 @@
     var b=document.createElement("button");b.className="key";b.textContent=v;if(!v){b.style.visibility="hidden";}
     b.onclick=function(){if(v==="\u232B"){buf=buf.slice(0,-1);}else if(v&&buf.length<4){buf+=v;}renderPins();
       if(buf.length===4){setTimeout(function(){
-        if(mode==="set"){localStorage.setItem("ch_pin",hash(buf));toast("PIN set");closeLock();document.getElementById("pinBtn").textContent="Change / remove PIN";}
-        else{if(hash(buf)===localStorage.getItem("ch_pin")){closeLock();}else{buf="";renderPins();toast("Wrong PIN");}}
+        if(mode==="set"){localStorage.setItem("ch_pin",hashp(buf));toast("PIN set");closeLock();document.getElementById("pinBtn").textContent="Change / remove PIN";}
+        else{if(hashp(buf)===localStorage.getItem("ch_pin")){closeLock();}else{buf="";renderPins();toast("Wrong PIN");}}
       },120);}};k.appendChild(b);});})();
   document.getElementById("pinBtn").onclick=function(){
     if(localStorage.getItem("ch_pin")){localStorage.removeItem("ch_pin");toast("PIN removed");this.textContent="Set a PIN";document.getElementById("setOv").classList.remove("show");}
     else{document.getElementById("setOv").classList.remove("show");openLock("set");}};
   if(localStorage.getItem("ch_pin")){document.getElementById("pinBtn").textContent="Change / remove PIN";openLock("enter");}
-
-  // PIN escape hatch: press & hold the lock title 2s to clear a forgotten PIN
   (function(){var t=document.getElementById("lockTitle"),timer;
     function start(){timer=setTimeout(function(){
       if(localStorage.getItem("ch_pin")){localStorage.removeItem("ch_pin");closeLock();toast("PIN cleared");document.getElementById("pinBtn").textContent="Set a PIN";}
@@ -356,20 +468,20 @@
     ["touchend","touchcancel","mouseup","mouseleave"].forEach(function(e){t.addEventListener(e,cancel);});
   })();
 
-  // ---- hardware back: close an open overlay, never exit the launcher ----
-  window.__onBack=function(){
-    var o=document.querySelector(".ov.show");
-    if(o){o.classList.remove("show");}
-    // if the PIN lock is showing, do nothing (stay locked)
-  };
+  // ================= hardware back =================
+  window.__onBack=function(){var o=document.querySelector(".ov.show");if(o){o.classList.remove("show");}};
 
-  // ---- update ----
-  try{var s=localStorage.getItem("ch_seen");if(s&&s!==VER)toast("Updated to v"+VER);localStorage.setItem("ch_seen",VER);}catch(e){}
+  // ================= update =================
+  try{var sseen=localStorage.getItem("ch_seen");if(sseen&&sseen!==VER)toast("Updated to v"+VER);localStorage.setItem("ch_seen",VER);}catch(e){}
   document.getElementById("upd").onclick=function(){
     if(INAPP&&window.Native&&Native.update){Native.update();}
     else if(INAPP){toast("Opening latest version\u2026");setTimeout(function(){location.href=RELEASES;},500);}
     else{toast("Checking for updates\u2026");setTimeout(function(){location.reload();},600);}
   };
+
+  // boot the map last (after layout settles)
+  if(window.L){setTimeout(initMap,80);}
+  else{document.getElementById("maptip").textContent="Map library failed to load";document.getElementById("maptip").classList.add("show");}
 </script>
 </body>
 </html>
