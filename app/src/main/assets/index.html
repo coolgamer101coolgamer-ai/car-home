@@ -58,7 +58,7 @@
 
   .np{flex:0 0 362px;border-radius:28px;padding:26px;text-decoration:none;color:var(--text);position:relative;overflow:hidden;
     transition:transform .12s ease;background:linear-gradient(160deg,rgba(29,185,84,.16),rgba(255,255,255,.04) 48%,rgba(255,255,255,.03));
-    border:1px solid var(--stroke);box-shadow:0 20px 50px rgba(0,0,0,.4);}
+    border:1px solid var(--stroke);box-shadow:0 20px 50px rgba(0,0,0,.4);cursor:pointer;}
   .np:active{transform:scale(.975);}
   .npTop{display:flex;align-items:center;gap:14px;}
   .spotMark{width:54px;height:54px;border-radius:16px;background:linear-gradient(145deg,#1ed760,#149b45);display:flex;align-items:center;
@@ -77,10 +77,10 @@
   .app:active{transform:translateY(5px) scale(.9);}
   .ic{width:76px;height:76px;border-radius:25px;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;color:#fff;
     border:1px solid rgba(255,255,255,.1);position:relative;box-shadow:0 10px 26px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.18);overflow:hidden;}
-  .ic img{width:100%;height:100%;object-fit:cover;}
+  .ic img{width:100%;height:100%;object-fit:cover;display:block;}
   .ic::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.22),transparent 45%);}
-  .ic.real::after{display:none;}
-  .app span{font-size:15px;font-weight:500;letter-spacing:.2px;}
+  .ic.real{background:#fff !important;} .ic.real::after{display:none;}
+  .app span{font-size:15px;font-weight:500;letter-spacing:.2px;max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 
   .ov{position:absolute;inset:0;z-index:20;background:rgba(5,6,12,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
     display:none;align-items:center;justify-content:center;}
@@ -94,8 +94,9 @@
   .sw:active{transform:scale(.93);} .sw.on{border-color:#fff;}
   .dots{display:flex;gap:14px;} .cdot{width:36px;height:36px;border-radius:50%;cursor:pointer;border:2px solid transparent;}
   .cdot.on{border-color:#fff;}
+  .hint{font-size:13px;color:var(--muted);margin-top:10px;opacity:.7;}
 
-  .drawer{width:1000px;max-width:94%;}
+  .drawer{width:1040px;max-width:94%;}
   .agrid{display:grid;grid-template-columns:repeat(6,1fr);gap:26px 20px;max-height:62vh;overflow:auto;}
 
   #lock{position:absolute;inset:0;z-index:40;background:#05060c;display:none;flex-direction:column;align-items:center;justify-content:center;gap:24px;}
@@ -122,7 +123,7 @@
       <div class="status">
         <div class="sysL"><span class="dot"></span><span>CAR HOME</span></div>
         <div class="sysR">
-          <button class="pill" id="upd">UPDATE · v1.0</button>
+          <button class="pill" id="upd">UPDATE &middot; v1.1</button>
           <button class="pill ghost" id="gear">&#9881;</button>
         </div>
       </div>
@@ -134,10 +135,10 @@
           <div id="date">&mdash;</div>
           <div id="greet">&mdash;</div>
         </div>
-        <a class="np" id="spotify">
+        <div class="np" id="spotify">
           <div class="npTop"><div class="spotMark">&#9834;</div><div><b>Spotify</b><small>Tap to play &middot; lyrics ready</small></div></div>
           <div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        </a>
+        </div>
       </div>
 
       <div class="dock" id="dock"></div>
@@ -149,6 +150,7 @@
       <div class="setRow"><label>ACCENT</label><div class="dots" id="accs"></div></div>
       <div class="setRow"><label>APP LOCK (PIN)</label>
         <button class="pill" id="pinBtn" style="background:rgba(255,255,255,.08);color:var(--text);border:1px solid var(--stroke);">Set a PIN</button>
+        <div class="hint">Forgot it? On the lock screen, press &amp; hold the title for 2s to clear it.</div>
       </div>
     </div></div>
 
@@ -167,10 +169,14 @@
   </div>
 
 <script>
-  var VER="1.0";
+  var VER="1.1";
   var INAPP=/CarHomeApp/.test(navigator.userAgent);
+  var HASNATIVE=!!(window.Native && Native.listApps);
   var RELEASES="https://github.com/coolgamer101coolgamer-ai/car-home/releases/latest";
 
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+
+  // ---- static fallback catalog (used if the native bridge isn't there) ----
   var APPS=[
     {n:"Maps",pkg:"com.google.android.apps.maps",fb:"https://maps.google.com",g:"\u25C9",c:"#4a90ff,#2d6ef0"},
     {n:"Waze",pkg:"com.waze",fb:"https://waze.com/ul",g:"\u25B2",c:"#39d4f5,#13a7cc",tc:"#06283a"},
@@ -189,33 +195,63 @@
     {n:"Weather",fb:"https://weather.com",g:"\u2600",c:"#ffb13b,#ff7a1a",tc:"#2a1800"},
     {n:"Clock",act:"android.intent.action.SHOW_ALARMS",g:"\u25F7",c:"#39c2dc,#1f9bb8"}
   ];
+  // preferred packages for the dock (first 7 present)
+  var PREF=["com.google.android.apps.maps","com.waze","com.discord","com.whatsapp",
+            "com.spotify.music","com.google.android.apps.youtube.music","com.google.android.youtube"];
+
   function link(a){
     if(a.tel)return "tel:"; if(a.sms)return "sms:";
     if(a.act)return "intent:#Intent;action="+a.act+";end";
-    var s="intent://";
-    if(a.pkg==="com.spotify.music")s="intent://open";
-    s+="#Intent;";
+    var s="intent://"; if(a.pkg==="com.spotify.music")s="intent://open"; s+="#Intent;";
     if(a.pkg)s+="package="+a.pkg+";";
     if(a.fb)s+="S.browser_fallback_url="+encodeURIComponent(a.fb)+";";
     return s+"end";
   }
-  function iconHTML(a){var tc=a.tc?(";color:"+a.tc):"";
-    return '<div class="ic" style="background:linear-gradient(145deg,'+a.c+')'+tc+'">'+a.g+'</div><span>'+a.n+'</span>';}
-  function openApp(a){location.href=link(a);}
+  function openApp(a){
+    if(a.act&&window.Native&&Native.openIntent){Native.openIntent(a.act);return;}
+    if(a.pkg&&window.Native&&Native.launch){try{Native.launch(a.pkg);return;}catch(e){}}
+    location.href=link(a);
+  }
+  function mkBtn(html,fn){var b=document.createElement("button");b.className="app";b.innerHTML=html;b.onclick=fn;return b;}
 
-  var dock=document.getElementById("dock");
-  APPS.slice(0,7).forEach(function(a){var b=document.createElement("button");b.className="app";b.innerHTML=iconHTML(a);
-    b.onclick=function(){openApp(a);};dock.appendChild(b);});
-  var more=document.createElement("button");more.className="app";
-  more.innerHTML='<div class="ic" style="background:linear-gradient(145deg,#2a2d3a,#15171f)">\u22EF</div><span>Apps</span>';
-  more.onclick=function(){document.getElementById("drawOv").classList.add("show");};dock.appendChild(more);
+  var dock=document.getElementById("dock"), ag=document.getElementById("agrid");
 
-  var ag=document.getElementById("agrid");
-  APPS.forEach(function(a){var b=document.createElement("button");b.className="app";b.innerHTML=iconHTML(a);
-    b.onclick=function(){openApp(a);};ag.appendChild(b);});
+  function iconStatic(a){var tc=a.tc?(";color:"+a.tc):"";
+    return '<div class="ic" style="background:linear-gradient(145deg,'+a.c+')'+tc+'">'+a.g+'</div><span>'+esc(a.n)+'</span>';}
+  function iconReal(a){
+    if(a.icon) return '<div class="ic real"><img src="'+a.icon+'" alt=""></div><span>'+esc(a.n)+'</span>';
+    return '<div class="ic" style="background:linear-gradient(145deg,#2a2d3a,#15171f)">'+esc(a.n.charAt(0).toUpperCase())+'</div><span>'+esc(a.n)+'</span>';
+  }
+  function appsTile(){return mkBtn('<div class="ic" style="background:linear-gradient(145deg,#2a2d3a,#15171f)">\u22EF</div><span>Apps</span>',
+    function(){document.getElementById("drawOv").classList.add("show");});}
 
-  document.getElementById("spotify").onclick=function(){openApp({pkg:"com.spotify.music",fb:"https://open.spotify.com"});};
+  function buildStatic(){
+    APPS.slice(0,7).forEach(function(a){dock.appendChild(mkBtn(iconStatic(a),function(){openApp(a);}));});
+    dock.appendChild(appsTile());
+    APPS.forEach(function(a){ag.appendChild(mkBtn(iconStatic(a),function(){openApp(a);}));});
+    document.getElementById("spotify").onclick=function(){openApp({pkg:"com.spotify.music",fb:"https://open.spotify.com"});};
+  }
+  function buildNative(real){
+    var byPkg={}; real.forEach(function(a){byPkg[a.pkg]=a;});
+    var dockApps=[], used={};
+    PREF.forEach(function(p){if(byPkg[p]&&dockApps.length<7){dockApps.push(byPkg[p]);used[p]=1;}});
+    real.forEach(function(a){if(dockApps.length<7&&!used[a.pkg]){dockApps.push(a);used[a.pkg]=1;}});
+    dockApps.forEach(function(a){dock.appendChild(mkBtn(iconReal(a),function(){Native.launch(a.pkg);}));});
+    dock.appendChild(appsTile());
+    real.forEach(function(a){ag.appendChild(mkBtn(iconReal(a),function(){Native.launch(a.pkg);}));});
+    document.getElementById("spotify").onclick=function(){
+      if(byPkg["com.spotify.music"])Native.launch("com.spotify.music");
+      else openApp({pkg:"com.spotify.music",fb:"https://open.spotify.com"});
+    };
+  }
 
+  (function initApps(){
+    var real=null;
+    if(HASNATIVE){ try{var p=JSON.parse(Native.listApps()); if(p&&p.length)real=p;}catch(e){} }
+    if(real) buildNative(real); else buildStatic();
+  })();
+
+  // ---- clock ----
   function pad(n){return n<10?"0"+n:n;}
   function tick(){var d=new Date(),h=d.getHours(),ap=h>=12?"PM":"AM",h12=h%12||12;
     document.querySelector("#time .t").textContent=h12+":"+pad(d.getMinutes());
@@ -226,12 +262,14 @@
     document.getElementById("greet").textContent=(h<12?"Good morning":h<18?"Good afternoon":"Good evening")+", Water";}
   tick();setInterval(tick,1000);
 
+  // ---- scale ----
   var stage=document.getElementById("stage");
   function fit(){stage.style.transform="scale("+Math.min(innerWidth/1280,innerHeight/720)+")";}
   fit();addEventListener("resize",fit);
 
   function toast(m){var t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(function(){t.classList.remove("show");},2400);}
 
+  // ---- settings: wallpaper + accent ----
   var WP=[
     {n:"Aurora",v:"radial-gradient(38% 46% at 24% 36%,rgba(73,214,239,.30),transparent 60%),radial-gradient(42% 50% at 76% 30%,rgba(138,123,255,.26),transparent 62%),radial-gradient(50% 60% at 60% 108%,rgba(29,185,84,.18),transparent 60%),radial-gradient(40% 50% at 8% 90%,rgba(255,122,102,.14),transparent 60%)",sw:"linear-gradient(135deg,#49d6ef,#8a7bff)"},
     {n:"Midnight",v:"radial-gradient(50% 60% at 30% 20%,rgba(60,90,200,.30),transparent 60%),radial-gradient(45% 55% at 85% 90%,rgba(30,40,90,.5),transparent 60%)",sw:"linear-gradient(135deg,#1b2a6b,#0a1230)"},
@@ -253,6 +291,7 @@
   [].forEach.call(document.querySelectorAll("[data-close]"),function(x){x.onclick=function(){x.closest(".ov").classList.remove("show");};});
   [].forEach.call(document.querySelectorAll(".ov"),function(o){o.onclick=function(e){if(e.target===o)o.classList.remove("show");};});
 
+  // ---- PIN lock (local convenience lock) ----
   function hash(s){var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return ""+h;}
   var buf="", mode="";
   function renderPins(){var p=document.getElementById("pins");p.innerHTML="";for(var i=0;i<4;i++){var d=document.createElement("div");d.className="pin"+(i<buf.length?" f":"");p.appendChild(d);}}
@@ -270,6 +309,24 @@
     else{document.getElementById("setOv").classList.remove("show");openLock("set");}};
   if(localStorage.getItem("ch_pin")){document.getElementById("pinBtn").textContent="Change / remove PIN";openLock("enter");}
 
+  // PIN escape hatch: press & hold the lock title 2s to clear a forgotten PIN
+  (function(){var t=document.getElementById("lockTitle"),timer;
+    function start(){timer=setTimeout(function(){
+      if(localStorage.getItem("ch_pin")){localStorage.removeItem("ch_pin");closeLock();toast("PIN cleared");document.getElementById("pinBtn").textContent="Set a PIN";}
+    },2000);}
+    function cancel(){clearTimeout(timer);}
+    ["touchstart","mousedown"].forEach(function(e){t.addEventListener(e,start);});
+    ["touchend","touchcancel","mouseup","mouseleave"].forEach(function(e){t.addEventListener(e,cancel);});
+  })();
+
+  // ---- hardware back: close an open overlay, never exit the launcher ----
+  window.__onBack=function(){
+    var o=document.querySelector(".ov.show");
+    if(o){o.classList.remove("show");}
+    // if the PIN lock is showing, do nothing (stay locked)
+  };
+
+  // ---- update ----
   try{var s=localStorage.getItem("ch_seen");if(s&&s!==VER)toast("Updated to v"+VER);localStorage.setItem("ch_seen",VER);}catch(e){}
   document.getElementById("upd").onclick=function(){
     if(INAPP){toast("Opening latest version\u2026");setTimeout(function(){location.href=RELEASES;},500);}

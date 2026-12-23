@@ -2,34 +2,73 @@ package com.water.carhome;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 public class MainActivity extends Activity {
+    private WebView wv;
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        WebView wv = new WebView(this);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        wv = new WebView(this);
         WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setUserAgentString(s.getUserAgentString() + " CarHomeApp");
+        wv.addJavascriptInterface(new Bridge(), "Native");
         wv.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return open(r.getUrl().toString());
             }
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                // renderer died (weak chip / OOM) -> rebuild so the launcher recovers instead of going blank
+                recreate();
+                return true;
+            }
         });
         setContentView(wv);
+        immersive();
+        wv.loadUrl("file:///android_asset/index.html");
+    }
+
+    private void immersive() {
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
             | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        wv.loadUrl("file:///android_asset/index.html");
     }
+
+    @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) immersive(); }
+
+    @Override public void onBackPressed() {
+        // close an open overlay if any; never exit the launcher
+        if (wv != null) wv.evaluateJavascript("window.__onBack && window.__onBack()", null);
+    }
+
     private boolean open(String url) {
         if (url.startsWith("file:")) return false;
         try {
@@ -46,5 +85,58 @@ public class MainActivity extends Activity {
             } catch (Exception e2) {}
         }
         return true;
+    }
+
+    class Bridge {
+        @JavascriptInterface public void launch(String pkg) {
+            try {
+                Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (i != null) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); }
+            } catch (Exception e) {}
+        }
+        @JavascriptInterface public void openIntent(String action) {
+            try { startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) {}
+        }
+        @JavascriptInterface public String listApps() {
+            JSONArray arr = new JSONArray();
+            try {
+                PackageManager pm = getPackageManager();
+                Intent main = new Intent(Intent.ACTION_MAIN, null);
+                main.addCategory(Intent.CATEGORY_LAUNCHER);
+                List<ResolveInfo> apps = pm.queryIntentActivities(main, 0);
+                List<JSONObject> list = new ArrayList<JSONObject>();
+                String self = getPackageName();
+                for (ResolveInfo ri : apps) {
+                    try {
+                        String pkg = ri.activityInfo.packageName;
+                        if (pkg.equals(self)) continue;
+                        JSONObject o = new JSONObject();
+                        o.put("n", ri.loadLabel(pm).toString());
+                        o.put("pkg", pkg);
+                        o.put("icon", iconB64(ri.loadIcon(pm)));
+                        list.add(o);
+                    } catch (Exception ex) {}
+                }
+                Collections.sort(list, new Comparator<JSONObject>() {
+                    public int compare(JSONObject a, JSONObject b) {
+                        return a.optString("n").compareToIgnoreCase(b.optString("n"));
+                    }
+                });
+                for (JSONObject o : list) arr.put(o);
+            } catch (Exception e) {}
+            return arr.toString();
+        }
+        private String iconB64(Drawable d) {
+            try {
+                int sz = 96;
+                Bitmap bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(bmp);
+                d.setBounds(0, 0, sz, sz);
+                d.draw(c);
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+                return "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+            } catch (Exception e) { return ""; }
+        }
     }
 }
