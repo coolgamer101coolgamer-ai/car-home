@@ -148,7 +148,7 @@
       <div class="status">
         <div class="sysL"><span class="dot"></span><span>CAR HOME</span></div>
         <div class="sysR">
-          <button class="pill" id="upd">UPDATE &middot; v1.4</button>
+          <button class="pill" id="upd">UPDATE &middot; v1.5</button>
           <button class="pill ghost" id="gear">&#9881;</button>
         </div>
       </div>
@@ -219,7 +219,7 @@
 
 <script src="leaflet/leaflet.js"></script>
 <script>
-  var VER="1.4";
+  var VER="1.5";
   var INAPP=/CarHomeApp/.test(navigator.userAgent);
   var HASNATIVE=!!(window.Native && Native.listApps);
   var RELEASES="https://github.com/coolgamer101coolgamer-ai/car-home/releases/latest";
@@ -318,7 +318,7 @@
       nptitle=document.getElementById("nptitle"), npartist=document.getElementById("npartist"),
       npeq=document.getElementById("npeq"), npctrls=document.getElementById("npctrls"),
       npgrant=document.getElementById("npgrant"), mplay=document.getElementById("mplay");
-  var curArt=null;
+  var curArt=null, curTk=null;
   function hasMedia(){return !!(window.Native&&Native.media);}
   function mediaAccess(){try{return !!(window.Native&&Native.mediaAccess&&Native.mediaAccess());}catch(e){return false;}}
   function showControls(on){npctrls.style.display=on?"flex":"none";}
@@ -339,13 +339,15 @@
     showGrant(false);
     if(d&&d.t){
       nptitle.textContent=d.t; npartist.textContent=d.a||"";
-      setArt(d.art||null);
+      if(d.hasOwnProperty("art")) setArt(d.art);      // fresh art for a new track
+      else if(d.tk!==curTk) setArt(null);             // track changed but has no art
+      curTk=d.tk;                                      // else: same track, keep current art
       mplay.innerHTML=d.playing?"\u23F8":"\u25B6";          // pause : play glyph
       npeq.classList.toggle("live",!!d.playing);
       showControls(true);
     }else{
       nptitle.textContent="Nothing playing"; npartist.textContent="Start a song on the car";
-      setArt(null); npeq.classList.remove("live"); showControls(false);
+      setArt(null); curTk=null; npeq.classList.remove("live"); showControls(false);
     }
   }
   function pollNP(){

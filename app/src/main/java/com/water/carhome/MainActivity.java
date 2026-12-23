@@ -50,6 +50,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private WebView wv;
+    private String lastArtKey = null;   // only re-send album art when the track changes
     private static final String RELEASES_API =
         "https://api.github.com/repos/coolgamer101coolgamer-ai/car-home/releases/latest";
 
@@ -265,13 +266,19 @@ public class MainActivity extends Activity {
                 o.put("t", title != null ? title : "");
                 o.put("a", artist != null ? artist : "");
                 o.put("playing", ps != null && ps.getState() == PlaybackState.STATE_PLAYING);
-                Bitmap art = null;
-                if (m != null) {
-                    art = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-                    if (art == null) art = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
-                    if (art == null) art = m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+                String key = (title != null ? title : "") + "\u0001" + (artist != null ? artist : "");
+                o.put("tk", key);
+                // only fetch + marshal album art when the track actually changes
+                if (!key.equals(lastArtKey)) {
+                    lastArtKey = key;
+                    Bitmap art = null;
+                    if (m != null) {
+                        art = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                        if (art == null) art = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
+                        if (art == null) art = m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+                    }
+                    if (art != null) { String b = bmpB64(art, 160); if (b != null) o.put("art", b); }
                 }
-                if (art != null) { String b = bmpB64(art, 160); if (b != null) o.put("art", b); }
                 return o.toString();
             } catch (Exception e) { return ""; }
         }
