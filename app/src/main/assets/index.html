@@ -127,7 +127,7 @@
       <div class="status">
         <div class="sysL"><span class="dot"></span><span>CAR HOME</span></div>
         <div class="sysR">
-          <button class="pill" id="upd">UPDATE &middot; v1.2</button>
+          <button class="pill" id="upd">UPDATE &middot; v1.3</button>
           <button class="pill ghost" id="gear">&#9881;</button>
         </div>
       </div>
@@ -178,7 +178,7 @@
   </div>
 
 <script>
-  var VER="1.2";
+  var VER="1.3";
   var INAPP=/CarHomeApp/.test(navigator.userAgent);
   var HASNATIVE=!!(window.Native && Native.listApps);
   var RELEASES="https://github.com/coolgamer101coolgamer-ai/car-home/releases/latest";
@@ -296,6 +296,7 @@
   fit();addEventListener("resize",fit);
 
   function toast(m){var t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(function(){t.classList.remove("show");},2400);}
+  window.__toast=toast;
 
   // ---- settings: wallpaper + accent ----
   var WP=[
@@ -357,7 +358,8 @@
   // ---- update ----
   try{var s=localStorage.getItem("ch_seen");if(s&&s!==VER)toast("Updated to v"+VER);localStorage.setItem("ch_seen",VER);}catch(e){}
   document.getElementById("upd").onclick=function(){
-    if(INAPP){toast("Opening latest version\u2026");setTimeout(function(){location.href=RELEASES;},500);}
+    if(INAPP&&window.Native&&Native.update){Native.update();}
+    else if(INAPP){toast("Opening latest version\u2026");setTimeout(function(){location.href=RELEASES;},500);}
     else{toast("Checking for updates\u2026");setTimeout(function(){location.reload();},600);}
   };
 </script>

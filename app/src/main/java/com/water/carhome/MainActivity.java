@@ -2,7 +2,11 @@ package com.water.carhome;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
@@ -12,7 +16,9 @@ import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.util.Base64;
 import android.view.View;
 import android.view.WindowManager;
@@ -23,7 +29,11 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -34,6 +44,8 @@ import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private WebView wv;
+    private static final String RELEASES_API =
+        "https://api.github.com/repos/coolgamer101coolgamer-ai/car-home/releases/latest";
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -72,28 +84,29 @@ public class MainActivity extends Activity {
         if (wv != null) wv.evaluateJavascript("window.__onBack && window.__onBack()", null);
     }
 
+    private void toast(final String m) {
+        if (wv != null) wv.post(new Runnable() { public void run() {
+            wv.evaluateJavascript("window.__toast&&window.__toast('" + m.replace("'", " ") + "')", null);
+        }});
+    }
+
     // ---- GPS trip tracking ----
     private void ensureLocation() {
         try {
-            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                startLocation();
-            } else {
-                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 7);
-            }
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) startLocation();
+            else requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 7);
         } catch (Exception e) {}
     }
-
     @Override public void onRequestPermissionsResult(int rc, String[] p, int[] res) {
         if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startLocation();
     }
-
     private void startLocation() {
         try {
             LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
             if (lm == null) return;
             LocationListener ll = new LocationListener() {
                 public void onLocationChanged(Location loc) {
-                    final float sp = loc.hasSpeed() ? loc.getSpeed() : -1f; // m/s
+                    final float sp = loc.hasSpeed() ? loc.getSpeed() : -1f;
                     final double lat = loc.getLatitude(), lon = loc.getLongitude();
                     if (wv != null) wv.post(new Runnable() { public void run() {
                         wv.evaluateJavascript("window.__loc&&window.__loc(" + sp + "," + lat + "," + lon + ")", null);
@@ -106,6 +119,57 @@ public class MainActivity extends Activity {
             try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, ll); } catch (Exception e) {}
             try { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000, 0, ll); } catch (Exception e) {}
         } catch (Exception e) {}
+    }
+
+    // ---- in-app auto-update: fetch latest release APK, download, launch installer ----
+    private void doUpdate() {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(RELEASES_API).openConnection();
+            c.setRequestProperty("Accept", "application/vnd.github+json");
+            c.setConnectTimeout(12000); c.setReadTimeout(12000);
+            BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream()));
+            StringBuilder sb = new StringBuilder(); String ln;
+            while ((ln = br.readLine()) != null) sb.append(ln);
+            br.close();
+            JSONObject rel = new JSONObject(sb.toString());
+            JSONArray assets = rel.getJSONArray("assets");
+            String url = null;
+            for (int i = 0; i < assets.length(); i++) {
+                JSONObject a = assets.getJSONObject(i);
+                if (a.getString("name").endsWith(".apk")) { url = a.getString("browser_download_url"); break; }
+            }
+            if (url == null) { toast("No update file found"); return; }
+
+            DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+            req.setTitle("Car Home update");
+            req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "CarHome-latest.apk");
+            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            final long id = dm.enqueue(req);
+            toast("Downloading update\u2026");
+
+            BroadcastReceiver rcv = new BroadcastReceiver() {
+                public void onReceive(Context ctx, Intent it) {
+                    long did = it.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                    if (did != id) return;
+                    try { unregisterReceiver(this); } catch (Exception e) {}
+                    try {
+                        DownloadManager dm2 = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                        Uri uri = dm2.getUriForDownloadedFile(id);
+                        if (uri == null) { toast("Update download failed"); return; }
+                        Intent inst = new Intent(Intent.ACTION_VIEW);
+                        inst.setDataAndType(uri, "application/vnd.android.package-archive");
+                        inst.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(inst);
+                    } catch (Exception e) { toast("Couldn't open installer"); }
+                }
+            };
+            IntentFilter flt = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(rcv, flt, Context.RECEIVER_EXPORTED);
+            else registerReceiver(rcv, flt);
+        } catch (Exception e) {
+            toast("Update check failed");
+        }
     }
 
     private boolean open(String url) {
@@ -127,6 +191,9 @@ public class MainActivity extends Activity {
     }
 
     class Bridge {
+        @JavascriptInterface public void update() {
+            new Thread(new Runnable() { public void run() { doUpdate(); } }).start();
+        }
         @JavascriptInterface public void launch(String pkg) {
             try {
                 Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
